@@ -15,18 +15,31 @@ group = "app.template"
 patches {
     // TODO: Update this section with your project details.
     about {
-        name = "UserXYZ Patches"
-        description = "Patches for apps I like"
-        source = "git@github.com:UserXYZ/morphe-patches.git"
-        author = "Awesome dev"
+        name = "PlayZ TV Patches"
+        description = "Custom Morphe patches for PlayZ TV 2.6"
+        source = "https://github.com/Anonimos7528/PlayZTV-Patches"
+        author = "Ivandoski"
         contact = "na"
         website = "na"
         license = "GPLv3"
     }
 }
 
-// Separate configuration so gson is available at runtime for the
-// generatePatchesList task but never bundled into the APK.
+// Keep the build source set limited to the supported interface patches. The
+// template and out-of-scope patch sources remain in the tree but are not compiled.
+extensions.getByType(org.jetbrains.kotlin.gradle.dsl.KotlinJvmProjectExtension::class.java)
+    .sourceSets.getByName("main").kotlin.apply {
+        setSrcDirs(listOf("src/main/kotlin"))
+        include(
+            "app/morphe/patches/playz/ui/ClearSearchPatch.kt",
+            "app/morphe/patches/playz/ui/PinFavouriteCategoriesPatch.kt",
+            "app/morphe/patches/playz/player/HidePlaybackControlsPatch.kt",
+            "util/PatchListGenerator.kt",
+        )
+    }
+
+// Separate configuration so Gson is available to the patch-list generator
+// without adding its classes to the patch bundle.
 val patchListGeneratorClasspath = configurations.create("patchListGeneratorClasspath")
 
 dependencies {
@@ -51,7 +64,11 @@ tasks {
 
         dependsOn(build)
 
-        classpath = sourceSets["main"].runtimeClasspath + patchListGeneratorClasspath
+        // The generator needs the patcher types from compileClasspath and Gson
+        // from the dedicated configuration.
+        classpath = sourceSets["main"].runtimeClasspath +
+            sourceSets["main"].compileClasspath +
+            patchListGeneratorClasspath
         mainClass.set("util.PatchListGeneratorKt")
         argumentProviders.add(CommandLineArgumentProvider {
             listOf(patchesFile.get().asFile.absolutePath)
@@ -119,4 +136,10 @@ tasks {
     publish {
         dependsOn("generatePatchesList")
     }
+}
+
+// The generator is available on Gradle's runtime classpath but is not part
+// of the patch bundle. The plugin generates its patch index from the final jar.
+tasks.named<org.gradle.jvm.tasks.Jar>("jar") {
+    exclude("util/**", "extensions/**")
 }
